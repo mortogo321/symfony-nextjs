@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env.local
+.env.*.local
+node_modules
+.next
+.turbo
+out
+coverage
+docker-compose*
+Dockerfile*
+*.md
+.idea
+.vscode

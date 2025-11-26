@@ -1,0 +1,91 @@
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Symfony API (PHP-FPM)
+  api:
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+      target: dev
+    volumes:
+      - ../api:/var/www/api
+      - ../api/.env:/var/www/api/.env:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MERCURE_URL: ${MERCURE_URL}
+      MERCURE_PUBLIC_URL: ${MERCURE_PUBLIC_URL}
+      MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET}
+
+  # Nginx (serves Symfony API)
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    volumes:
+      - ../api:/var/www/api:ro
+    depends_on:
+      - api
+
+  # Varnish (HTTP cache)
+  varnish:
+    image: varnish:7-alpine
+    volumes:
+      - ./varnish/default.vcl:/etc/varnish/default.vcl:ro
+    ports:
+      - "${API_PORT}:80"
+    depends_on:
+      - nginx
+    command: varnishd -F -a :80 -f /etc/varnish/default.vcl -s malloc,256m
+
+  # Mercure Hub (realtime)
+  mercure:
+    image: dunglas/mercure
+    environment:
+      SERVER_NAME: ':80'
+      MERCURE_PUBLISHER_JWT_KEY: ${MERCURE_JWT_SECRET}
+      MERCURE_SUBSCRIBER_JWT_KEY: ${MERCURE_JWT_SECRET}
+      MERCURE_EXTRA_DIRECTIVES: |
+        cors_origins http://localhost:${WEB_PORT}
+        anonymous
+    ports:
+      - "${MERCURE_PORT}:80"
+
+  # Next.js Frontend
+  web:
+    build:
+      context: ../web
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "${WEB_PORT}:3000"
+    volumes:
+      - ../web:/app
+      - ../web/.env.local:/app/.env.local:ro
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_MERCURE_URL: ${NEXT_PUBLIC_MERCURE_URL}
+      WATCHPACK_POLLING: "true"
+    depends_on:
+      - varnish
+      - mercure
+
+volumes:
+  postgres_data:
