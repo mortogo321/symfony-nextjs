@@ -264,5 +264,5 @@ Ensure `WATCHPACK_POLLING=true` is set (already configured in docker-compose.yml
 - **Frontend**: Next.js 16.x, React 19.x, TypeScript, Tailwind CSS
 - **Caching**: Varnish 7.x
 - **Realtime**: Mercure Hub
-- **Database**: PostgreSQL 16
+- **Database**: PostgreSQL 17
 - **Infrastructure**: Docker, Nginx
